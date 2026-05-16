@@ -28,7 +28,8 @@ class Settings(BaseSettings):
     # =================================================================
 
     # Embedding 配置
-    EMBEDDING_MODEL: str = "BAAI/bge-m3"  # 本地模型，免 API
+    # EMBEDDING_MODEL: str = "BAAI/bge-m3"  # 本地模型，免 API
+    EMBEDDING_MODEL: str = "BAAI/bge-base-zh-v1.5"
     EMBEDDING_DEVICE: str = "cpu"  # cpu | cuda
 
     # 向量数据库
