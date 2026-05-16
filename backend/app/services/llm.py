@@ -114,5 +114,13 @@ def get_llm() -> BaseLLM:
             api_key=settings.ANTHROPIC_API_KEY,
             model=settings.ANTHROPIC_MODEL,
         )
+        # ====================== 新增：阿里云百炼 ======================
+    elif provider == "aliyun":
+        return OpenAICompatibleLLM(
+            api_key=settings.ALIYUN_API_KEY,
+            base_url="https://dashscope.aliyuncs.com/compatible-mode/v1",
+            model=settings.ALIYUN_MODEL,
+        )
+    # ============================================================
     else:
         raise ValueError(f"Unknown LLM provider: {provider}")

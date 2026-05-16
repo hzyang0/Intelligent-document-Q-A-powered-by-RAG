@@ -10,7 +10,7 @@ class Settings(BaseSettings):
     API_PREFIX: str = "/api/v1"
 
     # LLM 配置（支持多家切换）
-    LLM_PROVIDER: str = "openai"  # openai | anthropic | deepseek
+    LLM_PROVIDER: str = "openai"  # openai | anthropic | deepseek | aliyun
     OPENAI_API_KEY: str = ""
     OPENAI_BASE_URL: str = "https://api.openai.com/v1"
     OPENAI_MODEL: str = "gpt-4o-mini"
@@ -21,6 +21,11 @@ class Settings(BaseSettings):
     DEEPSEEK_API_KEY: str = ""
     DEEPSEEK_BASE_URL: str = "https://api.deepseek.com/v1"
     DEEPSEEK_MODEL: str = "deepseek-chat"
+
+    # ====================== 新增 阿里云百炼 配置 ======================
+    ALIYUN_API_KEY: str = ""
+    ALIYUN_MODEL: str = "qwen-turbo"  # qwen-turbo / qwen-plus / qwen-max
+    # =================================================================
 
     # Embedding 配置
     EMBEDDING_MODEL: str = "BAAI/bge-m3"  # 本地模型，免 API
@@ -46,6 +51,7 @@ class Settings(BaseSettings):
     class Config:
         env_file = ".env"
         case_sensitive = True
+        extra = "allow"  # 关键：解决 Extra inputs 报错！
 
 
 @lru_cache

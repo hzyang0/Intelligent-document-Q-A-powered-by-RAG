@@ -163,3 +163,24 @@ for await (const event of api.streamChat(query, history)) {
 ## 📝 License
 
 MIT
+
+
+**后端：**
+
+```powershell
+cd D:\User\Desktop\project\docuchat\backend
+.\venv\Scripts\Activate.ps1
+uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+```
+下载模型期间（首次）可以不用 --reload，改成：uvicorn app.main:app --host 0.0.0.0 --port 8000
+
+首次启动会加载本地 Embedding（默认 `BAAI/bge-m3`），在终端出现 **All services initialized** / **Application startup complete** 后再访问 http://localhost:8000/docs。
+
+**前端：**
+
+```powershell
+cd D:\User\Desktop\project\docuchat\frontend
+npm run dev
+```
+
+在 `backend\.env`（从 `backend` 目录启动时读该文件）中填入真实的 `DEEPSEEK_API_KEY`（或按 `LLM_PROVIDER` 配置 OpenAI / Anthropic），否则对话接口会失败。
