@@ -1,4 +1,4 @@
-"""向量化服务：Embedding 模型 + ChromaDB 操作"""
+"""向量存储 v2：metadata 加 page_number 字段"""
 import logging
 from typing import List, Dict, Any
 from functools import lru_cache
@@ -8,24 +8,21 @@ from chromadb.config import Settings as ChromaSettings
 from sentence_transformers import SentenceTransformer
 
 from app.core.config import settings
+from app.services.document_parser import extract_page_number
 
 logger = logging.getLogger(__name__)
 
 
 @lru_cache
 def get_embedding_model() -> SentenceTransformer:
-    """加载 Embedding 模型（单例，避免重复加载占内存）"""
     logger.info(f"Loading embedding model: {settings.EMBEDDING_MODEL}")
-    model = SentenceTransformer(
+    return SentenceTransformer(
         settings.EMBEDDING_MODEL,
         device=settings.EMBEDDING_DEVICE,
     )
-    return model
 
 
 class VectorStore:
-    """ChromaDB 向量库封装"""
-
     def __init__(self):
         self.client = chromadb.PersistentClient(
             path=settings.CHROMA_PERSIST_DIR,
@@ -33,17 +30,16 @@ class VectorStore:
         )
         self.collection = self.client.get_or_create_collection(
             name=settings.COLLECTION_NAME,
-            metadata={"hnsw:space": "cosine"},  # 余弦相似度
+            metadata={"hnsw:space": "cosine"},
         )
         self.embedder = get_embedding_model()
 
     def embed_texts(self, texts: List[str]) -> List[List[float]]:
-        """批量向量化"""
         embeddings = self.embedder.encode(
             texts,
             batch_size=32,
             show_progress_bar=False,
-            normalize_embeddings=True,  # L2 归一化，提升余弦相似度计算速度
+            normalize_embeddings=True,
         )
         return embeddings.tolist()
 
@@ -53,20 +49,23 @@ class VectorStore:
         doc_id: str,
         doc_name: str,
     ) -> int:
-        """添加文档分片到向量库"""
         if not chunks:
             return 0
 
         embeddings = self.embed_texts(chunks)
         ids = [f"{doc_id}_chunk_{i}" for i in range(len(chunks))]
-        metadatas = [
-            {
+
+        metadatas = []
+        for i, chunk in enumerate(chunks):
+            page_num = extract_page_number(chunk)
+            meta = {
                 "doc_id": doc_id,
                 "doc_name": doc_name,
                 "chunk_index": i,
             }
-            for i in range(len(chunks))
-        ]
+            if page_num is not None:
+                meta["page_number"] = page_num
+            metadatas.append(meta)
 
         self.collection.add(
             ids=ids,
@@ -83,10 +82,8 @@ class VectorStore:
         top_k: int = 10,
         doc_ids: List[str] | None = None,
     ) -> List[Dict[str, Any]]:
-        """向量检索"""
         query_embedding = self.embed_texts([query])[0]
 
-        # 支持按文档 ID 过滤（用户可指定在哪些文档中检索）
         where = None
         if doc_ids:
             where = {"doc_id": {"$in": doc_ids}}
@@ -97,7 +94,6 @@ class VectorStore:
             where=where,
         )
 
-        # 重整结果格式
         hits = []
         if results["ids"] and results["ids"][0]:
             for i in range(len(results["ids"][0])):
@@ -105,17 +101,15 @@ class VectorStore:
                     "id": results["ids"][0][i],
                     "text": results["documents"][0][i],
                     "metadata": results["metadatas"][0][i],
-                    "score": 1 - results["distances"][0][i],  # cosine distance → similarity
+                    "score": 1 - results["distances"][0][i],
                 })
         return hits
 
     def delete_document(self, doc_id: str) -> None:
-        """删除某文档的所有分片"""
         self.collection.delete(where={"doc_id": doc_id})
         logger.info(f"Deleted all chunks for doc {doc_id}")
 
     def list_documents(self) -> List[Dict[str, Any]]:
-        """列出所有已索引文档"""
         all_data = self.collection.get()
         docs = {}
         for meta in all_data["metadatas"]:
@@ -134,7 +128,6 @@ _vector_store: VectorStore | None = None
 
 
 def get_vector_store() -> VectorStore:
-    """全局单例"""
     global _vector_store
     if _vector_store is None:
         _vector_store = VectorStore()

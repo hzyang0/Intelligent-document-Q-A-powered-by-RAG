@@ -174,7 +174,7 @@ uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 下载模型期间（首次）可以不用 --reload，改成：uvicorn app.main:app --host 0.0.0.0 --port 8000
 
-首次启动会加载本地 Embedding（默认 `BAAI/bge-m3`），在终端出现 **All services initialized** / **Application startup complete** 后再访问 http://localhost:8000/docs。
+首次启动会加载本地 Embedding，在终端出现 **All services initialized** / **Application startup complete** 后再访问 http://localhost:8000/docs。
 
 **前端：**
 

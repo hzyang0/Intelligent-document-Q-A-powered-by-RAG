@@ -1,10 +1,4 @@
-"""LLM 抽象层：统一不同厂商 API，支持流式输出
-
-设计要点：
-- 用 AsyncGenerator 流式输出，前端可实时显示
-- 抽象成 BaseLLM 接口，新增厂商只需实现一个子类
-- OpenAI 兼容协议（DeepSeek/Qwen/Moonshot 等）共用一套实现
-"""
+"""LLM 抽象层 v2：支持 OpenAI / DeepSeek / Aliyun / Moonshot / Anthropic"""
 import logging
 from abc import ABC, abstractmethod
 from typing import AsyncGenerator, List, Dict
@@ -18,20 +12,17 @@ logger = logging.getLogger(__name__)
 
 
 class BaseLLM(ABC):
-    """LLM 基类，定义统一接口"""
-
     @abstractmethod
     async def stream_chat(
         self,
         messages: List[Dict[str, str]],
         temperature: float = 0.3,
     ) -> AsyncGenerator[str, None]:
-        """流式对话：yield 出每个 token 的增量"""
         ...
 
 
 class OpenAICompatibleLLM(BaseLLM):
-    """OpenAI 兼容协议：覆盖 OpenAI、DeepSeek、Qwen、Moonshot 等"""
+    """OpenAI 兼容协议：覆盖 OpenAI、DeepSeek、阿里云、Moonshot、Qwen 等"""
 
     def __init__(self, api_key: str, base_url: str, model: str):
         self.client = AsyncOpenAI(api_key=api_key, base_url=base_url)
@@ -53,13 +44,11 @@ class OpenAICompatibleLLM(BaseLLM):
                 if chunk.choices and chunk.choices[0].delta.content:
                     yield chunk.choices[0].delta.content
         except Exception as e:
-            logger.error(f"OpenAI compatible LLM error: {e}")
+            logger.error(f"LLM error: {e}")
             yield f"\n\n[Error: {str(e)}]"
 
 
 class AnthropicLLM(BaseLLM):
-    """Anthropic Claude"""
-
     def __init__(self, api_key: str, model: str):
         self.client = AsyncAnthropic(api_key=api_key)
         self.model = model
@@ -69,7 +58,6 @@ class AnthropicLLM(BaseLLM):
         messages: List[Dict[str, str]],
         temperature: float = 0.3,
     ) -> AsyncGenerator[str, None]:
-        # Anthropic 把 system 消息单独拎出来
         system = ""
         chat_messages = []
         for msg in messages:
@@ -94,7 +82,7 @@ class AnthropicLLM(BaseLLM):
 
 
 def get_llm() -> BaseLLM:
-    """工厂函数：根据配置返回对应的 LLM 实例"""
+    """工厂函数"""
     provider = settings.LLM_PROVIDER.lower()
 
     if provider == "openai":
@@ -109,18 +97,27 @@ def get_llm() -> BaseLLM:
             base_url=settings.DEEPSEEK_BASE_URL,
             model=settings.DEEPSEEK_MODEL,
         )
+    elif provider in ("aliyun", "dashscope"):
+        return OpenAICompatibleLLM(
+            api_key=settings.ALIYUN_API_KEY,
+            base_url=settings.ALIYUN_BASE_URL,
+            model=settings.ALIYUN_MODEL,
+        )
+    elif provider == "moonshot":
+        return OpenAICompatibleLLM(
+            api_key=settings.MOONSHOT_API_KEY,
+            base_url=settings.MOONSHOT_BASE_URL,
+            model=settings.MOONSHOT_MODEL,
+        )
     elif provider == "anthropic":
         return AnthropicLLM(
             api_key=settings.ANTHROPIC_API_KEY,
             model=settings.ANTHROPIC_MODEL,
         )
-        # ====================== 新增：阿里云百炼 ======================
-    elif provider == "aliyun":
-        return OpenAICompatibleLLM(
-            api_key=settings.ALIYUN_API_KEY,
-            base_url="https://dashscope.aliyuncs.com/compatible-mode/v1",
-            model=settings.ALIYUN_MODEL,
-        )
-    # ============================================================
     else:
-        raise ValueError(f"Unknown LLM provider: {provider}")
+        logger.warning(f"未知 provider '{provider}', 回退 OPENAI_* 配置")
+        return OpenAICompatibleLLM(
+            api_key=settings.OPENAI_API_KEY,
+            base_url=settings.OPENAI_BASE_URL,
+            model=settings.OPENAI_MODEL,
+        )
